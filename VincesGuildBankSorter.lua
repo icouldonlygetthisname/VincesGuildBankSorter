@@ -13,17 +13,26 @@ local TICK_DELAY = 0.52
 local currentPhase = 0
 local actionPerformed = false
 
--- UI Blocker: created lazily once the Guild Bank frame exists, and anchored to
--- that frame rather than UIParent, so a sort pass only blocks clicks on the
--- bank window (item slots, tab list, the Sort button itself) instead of the
--- whole screen. Camera control, chat, minimap etc. stay usable while it runs.
+-- UI Blocker: created lazily once the relevant guild bank frame exists, and
+-- anchored to that frame rather than UIParent, so a sort pass only blocks
+-- clicks on the bank window (item slots, tab list, the Sort button itself)
+-- instead of the whole screen. Camera control, chat, minimap etc. stay usable
+-- while it runs.
+--
+-- containerFrame is the vanilla GuildBankFrame normally, but Baganator hides/
+-- reparents that frame behind its own skinned guild view and drives the real
+-- window itself - see the Baganator integration below, which points this at
+-- Baganator's frame instead when it's present. Anchoring the blocker to a
+-- frame Baganator has hidden would make it invisible too.
 local blocker
+local containerFrame
 
 local function EnsureBlocker()
-    if blocker or not GuildBankFrame then return blocker end
+    local target = containerFrame or GuildBankFrame
+    if blocker or not target then return blocker end
 
-    blocker = CreateFrame("Frame", "VGB_BlockerFrame", GuildBankFrame)
-    blocker:SetAllPoints(GuildBankFrame)
+    blocker = CreateFrame("Frame", "VGB_BlockerFrame", target)
+    blocker:SetAllPoints(target)
     blocker:SetFrameStrata("DIALOG")
     blocker:EnableMouse(true)
     blocker:Hide()
@@ -395,6 +404,50 @@ local function CreateSortButton()
     end)
     btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
     btn:SetScript("OnClick", InitMasterSort)
+end
+
+-- Baganator integration: Baganator's guild bank view reparents the real
+-- GuildBankFrame onto a permanently-hidden frame and shows its own skinned
+-- window instead (see BaganatorSingleViewGuildViewMixin:OnEvent in
+-- Baganator/SingleViews/GuildView.lua), so CreateSortButton()'s button above
+-- never becomes visible under Baganator. Baganator does still drive the real
+-- guild bank API underneath (GetCurrentGuildBankTab/QueryGuildBankTab), so
+-- the sort/stack logic itself is unaffected - only the button needs a
+-- Baganator-specific home. Baganator's own sort-provider API
+-- (Baganator.API.RegisterContainerSort) doesn't cover the guild bank as of
+-- this writing, so there's no official hook to plug into; instead this hooks
+-- Baganator's guild view mixin directly and parents a button onto whichever
+-- frame instance it creates, anchored left of its Withdraw button the same
+-- way Baganator anchors Withdraw off Deposit.
+local function CreateBaganatorSortButton(guildView)
+    if guildView.VGB_SortButton or not guildView.WithdrawButton then return end
+
+    local btn = CreateFrame("Button", nil, guildView, "UIPanelButtonTemplate")
+    btn:SetSize(80, 22)
+    btn:SetText("Sort Tab")
+    btn:SetPoint("RIGHT", guildView.WithdrawButton, "LEFT", -4, 0)
+    btn:SetFrameStrata("HIGH")
+
+    local font = btn:GetFontString()
+    if font then font:SetTextColor(0, 1, 0, 1) end
+
+    btn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Vinces Guild Bank Sorter", 1, 1, 1)
+        GameTooltip:AddLine("Merge item stacks and clean the tab layout grid.", 0, 1, 0, true)
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    btn:SetScript("OnClick", InitMasterSort)
+
+    guildView.VGB_SortButton = btn
+end
+
+if BaganatorSingleViewGuildViewMixin then
+    hooksecurefunc(BaganatorSingleViewGuildViewMixin, "OnLoad", function(self)
+        containerFrame = self
+        CreateBaganatorSortButton(self)
+    end)
 end
 
 frame:SetScript("OnEvent", function(self, event, ...)

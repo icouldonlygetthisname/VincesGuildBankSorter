@@ -4,5 +4,6 @@
 ## Author: Vince
 ## Version: 1.0.6
 ## IconTexture: 655994
+## OptionalDeps: Baganator
 
 VincesGuildBankSorter.lua
