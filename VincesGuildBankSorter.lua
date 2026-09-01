@@ -43,6 +43,19 @@ local function EnsureBlocker()
     return blocker
 end
 
+-- Baganator has an "Everything" combined view (its Tabs[1], icon Everything.png)
+-- that shows all guild bank tabs stacked together. Selecting it still calls
+-- SetCurrentGuildBankTab(1) under the hood (see BaganatorSingleViewGuildViewMixin
+-- :SetCurrentTab in Baganator/SingleViews/GuildView.lua - "Query the first guild
+-- bank tab if we're using the unified view"), so GetCurrentGuildBankTab() reports
+-- tab 1 exactly as if the user had picked it deliberately. Without this check a
+-- sort run while looking at "Everything" would silently sort tab 1 instead of
+-- doing nothing, which is easy to mistake for sorting having no effect - or
+-- worse, mistake for it having sorted the tab you think you're looking at.
+local function IsBaganatorUnifiedView()
+    return containerFrame ~= nil and containerFrame.currentTab == 0
+end
+
 -- Forward declarations
 local RunStandaloneLayoutSort
 local RunPartialStackCorrectionPass
@@ -131,6 +144,11 @@ end
 
 -- Phase 1: Stack Compaction
 local function RunStandaloneStackMerge()
+    if IsBaganatorUnifiedView() then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffff0000VGBS:|r Select a single guild bank tab (not \"Everything\") before sorting.")
+        return false
+    end
+
     if isRunning then ResetState(true) end
 
     currentTab = GetCurrentGuildBankTab and GetCurrentGuildBankTab()
@@ -371,6 +389,11 @@ end
 
 -- Combined Entry Point Handler
 local function InitMasterSort()
+    if IsBaganatorUnifiedView() then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffff0000VGBS:|r Select a single guild bank tab (not \"Everything\") before sorting.")
+        return
+    end
+
     ResetState(true)
     actionPerformed = false
     if not RunStandaloneStackMerge() then
