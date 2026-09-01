@@ -13,16 +13,26 @@ local TICK_DELAY = 0.52
 local currentPhase = 0
 local actionPerformed = false
 
--- UI Blocker
-local blocker = CreateFrame("Frame", "VGB_BlockerFrame", UIParent)
-blocker:SetAllPoints(UIParent)
-blocker:SetFrameStrata("DIALOG")
-blocker:EnableMouse(true)
-blocker:Hide()
+-- UI Blocker: created lazily once the Guild Bank frame exists, and anchored to
+-- that frame rather than UIParent, so a sort pass only blocks clicks on the
+-- bank window (item slots, tab list, the Sort button itself) instead of the
+-- whole screen. Camera control, chat, minimap etc. stay usable while it runs.
+local blocker
 
-blocker.text = blocker:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-blocker.text:SetPoint("CENTER", 0, 100)
-blocker.text:SetText("|cff00ff00VincesGuildBankSorter:|r Processing... please wait.")
+local function EnsureBlocker()
+    if blocker or not GuildBankFrame then return blocker end
+
+    blocker = CreateFrame("Frame", "VGB_BlockerFrame", GuildBankFrame)
+    blocker:SetAllPoints(GuildBankFrame)
+    blocker:SetFrameStrata("DIALOG")
+    blocker:EnableMouse(true)
+    blocker:Hide()
+
+    blocker.text = blocker:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    blocker.text:SetPoint("CENTER", 0, 100)
+    blocker.text:SetText("|cff00ff00VincesGuildBankSorter:|r Processing... please wait.")
+    return blocker
+end
 
 -- Forward declarations
 local RunStandaloneLayoutSort
@@ -34,7 +44,7 @@ local function ResetState(quiet)
     activeMove = nil
     currentPhase = 0
     frame:SetScript("OnUpdate", nil)
-    blocker:Hide()
+    if blocker then blocker:Hide() end
     if GetCursorInfo() then ClearCursor() end
     if not quiet then
         DEFAULT_CHAT_FRAME:AddMessage("|cff00ff00VincesGuildBankSorter:|r System reset completed.")
@@ -127,8 +137,7 @@ local function RunStandaloneStackMerge()
         local link = GetGuildBankItemLink(currentTab, slot)
         
         if texture and link then
-            local itemInfo = C_Item.GetItemInfoInstant(link)
-            local id = type(itemInfo) == "table" and itemInfo.itemID or itemInfo or string.match(link, "item:(%d+)")
+            local id = C_Item.GetItemInfoInstant(link) or string.match(link, "item:(%d+)")
             
             if id then
                 id = tonumber(id)
@@ -179,6 +188,7 @@ local function RunStandaloneStackMerge()
     if #moveQueue == 0 then return false end
 
     actionPerformed = true
+    EnsureBlocker()
     blocker.text:SetText("|cff00ff00VGBS Phase 1:|r Stacking items...")
     blocker:Show()
     
@@ -231,6 +241,7 @@ function RunStandaloneLayoutSort()
     end
 
     if badCache then
+        EnsureBlocker()
         blocker.text:SetText("|cffffd100VGBS Sorter:|r Caching item logs...")
         blocker:Show()
         C_Timer.After(0.3, RunStandaloneLayoutSort)
@@ -271,6 +282,7 @@ function RunStandaloneLayoutSort()
     end
 
     actionPerformed = true
+    EnsureBlocker()
     blocker.text:SetText("|cff00ff00VGBS Phase 2:|r Arranging categories...")
     blocker:Show()
 
@@ -337,6 +349,7 @@ function RunPartialStackCorrectionPass()
         return
     end
 
+    EnsureBlocker()
     blocker.text:SetText("|cff00ff00VGBS Phase 3:|r Tucking partial stacks away...")
     blocker:Show()
 
