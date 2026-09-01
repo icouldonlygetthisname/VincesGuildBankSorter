@@ -1,0 +1,8 @@
+## Interface: 120007
+## Title: Vince's Guild Bank Sorter
+## Notes: A clean, staggered sorting utility for the Guild Bank.
+## Author: Vince
+## Version: 1.0.6
+## IconTexture: 655994
+
+VincesGuildBankSorter.lua
