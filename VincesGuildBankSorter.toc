@@ -1,4 +1,4 @@
-## Interface: 120100
+## Interface: 120100, 120105
 ## Title: Vince's Guild Bank Sorter
 ## Notes: A clean, staggered sorting utility for the Guild Bank.
 ## Author: Vince
